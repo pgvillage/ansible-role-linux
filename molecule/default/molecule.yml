@@ -1,5 +1,5 @@
 ---
-# Tests the role on Rocky Linux 8, 9 and 10 in systemd containers, with PgVillage v0.3.8. The hosts are members
+# Tests the role on Rocky Linux 8, 9 and 10 in systemd containers, with the PgVillage stable channel. The hosts are members
 # of the hacluster, backup and router groups, so the packages and users of all of these groups are installed.
 # prepare.yml runs the role's bootstrap, which installs a newer Python on Rocky 8 (its /usr/bin/python3 is 3.6).
 dependency:
@@ -41,8 +41,8 @@ provisioner:
   inventory:
     group_vars:
       all:
-        # Pinned to v0.3.8 until stable and latest point to it (stable has no el10 packages yet)
-        linux_pgvillage_channel: v0.3.8
+        # The role default; verify.yml (which doesn't load the role defaults) needs it too
+        linux_pgvillage_channel: stable
 verifier:
   name: ansible
 scenario:
