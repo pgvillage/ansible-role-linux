@@ -19,6 +19,11 @@ platforms:
       - router
 provisioner:
   name: ansible
+  inventory:
+    group_vars:
+      all:
+        # The role default; verify.yml (which doesn't load the role defaults) needs it too
+        linux_pgvillage_channel: stable
   playbooks:
     converge: ../default/converge.yml
     verify: ../default/verify.yml
