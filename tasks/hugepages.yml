@@ -15,6 +15,16 @@
     quiet: true
   when: linux_hugepages_enabled | bool
 
+# EL9 and EL10 have no /etc/sysctl.d by default (packages use /usr/lib/sysctl.d)
+- name: Create the sysctl folder
+  ansible.builtin.file:
+    path: /etc/sysctl.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: linux_hugepages_enabled | bool
+
 # Read at boot by systemd-sysctl, when memory isn't fragmented yet
 - name: Reserve the huge pages at boot
   ansible.builtin.copy:
