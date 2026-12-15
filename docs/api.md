@@ -11,6 +11,7 @@ The role:
   (`apt`, `dnf` or `zypper`), including one or more PostgreSQL versions side by side (`linux_pg_versions`)
 - applies OS family specific tasks (if available)
 - installs sysstat
+- optionally reserves huge pages for PostgreSQL shared memory and sets transparent huge pages
 - optionally adds all inventory hosts to `/etc/hosts` (poor man's DNS)
 
 ## Group based variables
@@ -387,6 +388,54 @@ linux_rh_misc_repo:
   sslclientcert: /etc/pki/entitlement/8675925567367701300.pem
   priority: "20"
 ```
+
+### Huge pages
+
+Huge pages (usually 2 MB instead of 4 kB) for PostgreSQL shared memory: fewer page table entries per backend, so
+less kernel memory, which `vm.overcommit_memory=2` doesn't cover. PostgreSQL uses them with `huge_pages = on`
+(the stolon role). The number of pages has to cover the shared memory of all PostgreSQL clusters on the host; it is
+calculated elsewhere (the stolon role), this role applies it.
+
+#### `linux_hugepages_enabled`
+
+- **Type:** boolean
+- **Default:** `false`
+
+When enabled, the role:
+
+- writes `vm.nr_hugepages` to `/etc/sysctl.d/pgvillage-hugepages.conf`, which is applied at boot, when memory isn't
+  fragmented yet;
+- installs and enables `pgvillage-transparent-hugepages.service`, which sets transparent huge pages at boot;
+- with `linux_hugepages_apply`, applies both to the running kernel, and fails when the kernel reserved fewer huge
+  pages than requested (memory is fragmented: reboot, or set `hugepages=` on the kernel command line).
+
+When disabled, the role removes the file and the unit, but leaves the running kernel alone: the huge pages reserved
+now stay until the next reboot. Switch PostgreSQL to `huge_pages = off` (and restart it) before that reboot, or it
+won't start.
+
+#### `linux_nr_hugepages`
+
+- **Type:** integer
+- **Default:** `0`
+
+The number of huge pages of the default size (`Hugepagesize` in `/proc/meminfo`) to reserve. Must be above 0 when
+`linux_hugepages_enabled` is set.
+
+#### `linux_transparent_hugepages`
+
+- **Type:** string (`always`, `madvise` or `never`)
+- **Default:** `never`
+
+Transparent huge pages setting (`enabled` and `defrag`). `never` is recommended for PostgreSQL. Only set when
+`linux_hugepages_enabled` is set.
+
+#### `linux_hugepages_apply`
+
+- **Type:** boolean
+- **Default:** `true`
+
+Apply the huge pages settings to the running kernel right away. Set to `false` where kernel parameters can't be set,
+such as containers (the Molecule tests): the role then only writes the config.
 
 ### Name resolution
 
