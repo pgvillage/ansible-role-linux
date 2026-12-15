@@ -43,6 +43,10 @@ provisioner:
       all:
         # The role default; verify.yml (which doesn't load the role defaults) needs it too
         linux_pgvillage_channel: stable
+        # Huge pages on, but not applied to the live kernel: a container shares the kernel of its host
+        linux_hugepages_enabled: true
+        linux_nr_hugepages: 16
+        linux_hugepages_apply: false
 verifier:
   name: ansible
 scenario:
