@@ -1,0 +1,131 @@
+---
+# Huge pages for PostgreSQL shared memory (linux_hugepages_enabled). The role applies linux_nr_hugepages; the number
+# is calculated elsewhere (the stolon role). Switching it off only removes the config: the pages reserved now stay
+# until the next reboot, so a PostgreSQL that still uses them keeps running until it is restarted without them.
+
+- name: Check the huge pages settings
+  ansible.builtin.assert:
+    that:
+      - linux_nr_hugepages | string is match('^[0-9]+$')
+      - linux_nr_hugepages | int > 0
+      - linux_transparent_hugepages in ['always', 'madvise', 'never']
+    fail_msg: >-
+      With linux_hugepages_enabled, linux_nr_hugepages must be a number above 0 and linux_transparent_hugepages
+      always, madvise or never
+    quiet: true
+  when: linux_hugepages_enabled | bool
+
+# EL9 and EL10 have no /etc/sysctl.d by default (packages use /usr/lib/sysctl.d)
+- name: Create the sysctl folder
+  ansible.builtin.file:
+    path: /etc/sysctl.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: linux_hugepages_enabled | bool
+
+# Read at boot by systemd-sysctl, when memory isn't fragmented yet
+- name: Reserve the huge pages at boot
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (pgvillage.linux, linux_nr_hugepages)
+      vm.nr_hugepages = {{ linux_nr_hugepages }}
+    dest: /etc/sysctl.d/pgvillage-hugepages.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: linux_hugepages_enabled | bool
+
+- name: Set transparent huge pages at boot
+  ansible.builtin.template:
+    src: pgvillage-transparent-hugepages.service.j2
+    dest: /etc/systemd/system/pgvillage-transparent-hugepages.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: _linux_thp_unit
+  when: linux_hugepages_enabled | bool
+
+- name: Enable the transparent huge pages unit
+  ansible.builtin.systemd:
+    name: pgvillage-transparent-hugepages.service
+    enabled: true
+    daemon_reload: "{{ _linux_thp_unit is changed }}"
+    # A oneshot unit: restart it to apply a changed setting
+    state: >-
+      {{ omit if not linux_hugepages_apply | bool else ('restarted' if _linux_thp_unit is changed else 'started') }}
+  when: linux_hugepages_enabled | bool
+
+# Allocating at runtime can return fewer pages than requested when memory is fragmented
+- name: Read the huge pages reserved now
+  ansible.builtin.slurp:
+    src: /proc/sys/vm/nr_hugepages
+  register: _linux_hugepages_before
+  when:
+    - linux_hugepages_enabled | bool
+    - linux_hugepages_apply | bool
+
+- name: Reserve the huge pages now
+  ansible.builtin.command: "sysctl -w vm.nr_hugepages={{ linux_nr_hugepages | int }}"
+  changed_when: true
+  when:
+    - linux_hugepages_enabled | bool
+    - linux_hugepages_apply | bool
+    - _linux_hugepages_before.content | b64decode | int != linux_nr_hugepages | int
+
+- name: Read the huge pages the kernel reserved
+  ansible.builtin.slurp:
+    src: /proc/sys/vm/nr_hugepages
+  register: _linux_hugepages_after
+  when:
+    - linux_hugepages_enabled | bool
+    - linux_hugepages_apply | bool
+
+# More than requested is fine: pages still in use are only freed when their user lets go of them
+- name: Check that the kernel reserved enough huge pages
+  ansible.builtin.assert:
+    that: _linux_hugepages_after.content | b64decode | int >= linux_nr_hugepages | int
+    fail_msg: >-
+      The kernel reserved {{ _linux_hugepages_after.content | b64decode | int }} of {{ linux_nr_hugepages }} huge pages,
+      probably because memory is fragmented. Reboot the host (the setting in /etc/sysctl.d is applied at boot), or set
+      hugepages={{ linux_nr_hugepages }} on the kernel command line.
+    quiet: true
+  when:
+    - linux_hugepages_enabled | bool
+    - linux_hugepages_apply | bool
+
+# Off: remove the config, but leave the running kernel alone (see the top of this file)
+- name: Remove the huge pages config
+  ansible.builtin.file:
+    path: /etc/sysctl.d/pgvillage-hugepages.conf
+    state: absent
+  when: not linux_hugepages_enabled | bool
+
+- name: Check for the transparent huge pages unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/pgvillage-transparent-hugepages.service
+  register: _linux_thp_unit_file
+  when: not linux_hugepages_enabled | bool
+
+- name: Disable the transparent huge pages unit
+  ansible.builtin.systemd:
+    name: pgvillage-transparent-hugepages.service
+    enabled: false
+  when:
+    - not linux_hugepages_enabled | bool
+    - _linux_thp_unit_file.stat.exists
+
+- name: Remove the transparent huge pages unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/pgvillage-transparent-hugepages.service
+    state: absent
+  register: _linux_thp_unit_removed
+  when: not linux_hugepages_enabled | bool
+
+- name: Reload systemd after removing the transparent huge pages unit
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when:
+    - not linux_hugepages_enabled | bool
+    - _linux_thp_unit_removed is changed
