@@ -24,6 +24,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The ansible package includes community.general, so CI doesn't depend on Ansible Galaxy being up
+      - name: Install the collections from PyPI
+        run: |
+          pip install --no-deps --target "$RUNNER_TEMP/ansible" ansible
+          echo "ANSIBLE_COLLECTIONS_PATH=$RUNNER_TEMP/ansible" >> "$GITHUB_ENV"
       - name: Run ansible-lint
         uses: ansible/ansible-lint@b5609548ec49df35aabb89b6cb71de8f398cd195 # v26.11.1
         with:
@@ -48,8 +53,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # ansible instead of ansible-core: it includes the collections, so CI doesn't depend on Ansible Galaxy being up
       - name: Install molecule
-        run: pip install ansible-core molecule "molecule-plugins[podman]"
+        run: pip install ansible molecule "molecule-plugins[podman]"
       # Run as root, so podman runs rootful: in rootless containers on Ubuntu
       # 24.04 runners, sudo inside the container fails in PAM (shadow unreadable)
       # Keep the instances on failure, so the next step can show why services failed
