@@ -94,6 +94,8 @@
   when:
     - linux_hugepages_enabled | bool
     - linux_hugepages_apply | bool
+    # A dry run (--check) skips the sysctl command above, so there is nothing to check
+    - not ansible_check_mode
 
 # Off: remove the config, but leave the running kernel alone (see the top of this file)
 - name: Remove the huge pages config
