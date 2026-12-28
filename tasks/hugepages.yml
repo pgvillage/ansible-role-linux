@@ -85,7 +85,8 @@
     - linux_hugepages_enabled | bool
     - linux_hugepages_apply | bool
 
-# More than requested is fine: pages still in use are only freed when their user lets go of them
+# The kernel reserves what it can, without an error. After lowering the number, pages still in use don't count here:
+# they become surplus pages (HugePages_Surp in /proc/meminfo) until they're released
 - name: Check that the kernel reserved enough huge pages
   ansible.builtin.assert:
     that: _linux_hugepages_after.content | b64decode | int >= linux_nr_hugepages | int
