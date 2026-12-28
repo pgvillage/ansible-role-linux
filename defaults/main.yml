@@ -179,3 +179,14 @@ linux_rh_misc_repo: {}
 # for all hosts in the inventory, except the hosts in the `localhosts` group.
 # Note that the task is delegated to localhost, so the entries are added to /etc/hosts on the Ansible controller.
 linux_poor_mans_dns: false
+
+# Huge pages for PostgreSQL shared memory (see docs/api.md). When enabled, linux_nr_hugepages pages of the default
+# huge page size (usually 2 MB) are reserved at boot, and transparent huge pages are set to linux_transparent_hugepages.
+# The number of pages is calculated elsewhere (the stolon role, for all clusters on the host); this role applies it.
+# Switching it off removes the config, but leaves the pages reserved now until the next reboot.
+linux_hugepages_enabled: false
+linux_nr_hugepages: 0
+# Transparent huge pages: always, madvise or never (recommended for PostgreSQL)
+linux_transparent_hugepages: never
+# Apply the settings to the running kernel right away. Set to false where kernel parameters can't be set (containers).
+linux_hugepages_apply: true
