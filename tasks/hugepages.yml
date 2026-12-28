@@ -55,7 +55,10 @@
     # A oneshot unit: restart it to apply a changed setting
     state: >-
       {{ omit if not linux_hugepages_apply | bool else ('restarted' if _linux_thp_unit is changed else 'started') }}
-  when: linux_hugepages_enabled | bool
+  when:
+    - linux_hugepages_enabled | bool
+    # In a dry run (--check) a new unit isn't installed, so it can't be enabled
+    - not (ansible_check_mode and _linux_thp_unit is changed)
 
 # Allocating at runtime can return fewer pages than requested when memory is fragmented
 - name: Read the huge pages reserved now
