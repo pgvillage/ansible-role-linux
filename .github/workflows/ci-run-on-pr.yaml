@@ -70,6 +70,23 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The runner is a VM with its own kernel, so this tests what Molecule can't: applying huge pages to a running kernel
+  hugepages:
+    name: Huge pages (live)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install ansible-core
+        run: pip install ansible-core
+      - name: Test the huge pages tasks on the runner
+        run: tests/hugepages-live/run.sh
+
   # The only required check of this workflow, so the ruleset doesn't change when jobs are added. It must always run,
   # and only passes when every job it needs succeeded (a skipped required check would count as a pass).
   ci-result:
@@ -78,6 +95,7 @@ jobs:
     needs:
       - lint
       - molecule
+      - hugepages
     if: always()
     steps:
       - name: Evaluate the results
