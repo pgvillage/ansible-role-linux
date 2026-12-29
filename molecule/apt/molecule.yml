@@ -28,6 +28,10 @@ provisioner:
         linux_hugepages_enabled: true
         linux_nr_hugepages: 16
         linux_hugepages_apply: false
+        # The same for the commit limit
+        linux_overcommit_enabled: true
+        linux_overcommit_reserve_mb: 1024
+        linux_overcommit_apply: false
   playbooks:
     converge: ../default/converge.yml
     verify: ../default/verify.yml
