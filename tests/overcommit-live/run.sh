@@ -26,9 +26,11 @@ conf=/etc/sysctl.d/pgvillage-overcommit.conf
 nr_hugepages=16
 reserve_mb=2048
 
-# play <enabled> <reserve in MB> [ansible-playbook options]
+# play <enabled> <reserve in MB, or default> [ansible-playbook options]
 play() {
-  local vars="{\"linux_overcommit_enabled\": $1, \"linux_overcommit_reserve_mb\": $2, \"linux_overcommit_apply\": true,
+  local reserve=""
+  [ "$2" = default ] || reserve="\"linux_overcommit_reserve_mb\": $2,"
+  local vars="{\"linux_overcommit_enabled\": $1, ${reserve} \"linux_overcommit_apply\": true,
     \"linux_hugepages_enabled\": true, \"linux_nr_hugepages\": ${nr_hugepages}}"
   ansible-playbook -i localhost, tests/overcommit-live/playbook.yml -e "${vars}" "${@:3}" | tee "${workdir}/play.log"
 }
@@ -120,6 +122,12 @@ check "a normal amount of memory" granted "$(allocate $((100 * 1024)))"
 echo "=== A second run changes nothing"
 play true "${reserve_mb}"
 unchanged "second run without changes"
+
+echo "=== The default reserve: 10% of the RAM, and at least 1 GB"
+default_mb=$((mem_total / 1024 / 10))
+[ "${default_mb}" -ge 1024 ] || default_mb=1024
+play true default
+check "overcommit_kbytes" $((expected + (reserve_mb - default_mb) * 1024)) "$(overcommit kbytes)"
 
 echo "=== Switch off: the config is removed, the running kernel isn't touched"
 play false "${reserve_mb}"

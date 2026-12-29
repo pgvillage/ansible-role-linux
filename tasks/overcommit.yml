@@ -1,0 +1,96 @@
+---
+# A limit on the memory the kernel promises (linux_overcommit_enabled): an allocation above it fails, instead of the OOM
+# killer killing PostgreSQL later. Switching it off only removes the config: the limit stays until the next reboot.
+
+- name: Limit the memory the kernel promises
+  when: linux_overcommit_enabled | bool
+  vars:
+    _linux_overcommit_meminfo: "{{ _linux_overcommit_meminfo_file.content | b64decode }}"
+    _linux_overcommit_ram_kb: >-
+      {{ _linux_overcommit_meminfo | regex_search('MemTotal:\s+(\d+)', '\\1') | first }}
+    _linux_overcommit_swap_kb: >-
+      {{ _linux_overcommit_meminfo | regex_search('SwapTotal:\s+(\d+)', '\\1') | first }}
+    _linux_overcommit_committed_kb: >-
+      {{ _linux_overcommit_meminfo | regex_search('Committed_AS:\s+(\d+)', '\\1') | first }}
+    _linux_overcommit_hugepage_kb: >-
+      {{ _linux_overcommit_meminfo | regex_search('Hugepagesize:\s+(\d+)', '\\1') | first }}
+    _linux_overcommit_hugepages_kb: >-
+      {{ (linux_nr_hugepages | int * _linux_overcommit_hugepage_kb | int) if linux_hugepages_enabled | bool else 0 }}
+    # The kernel doesn't subtract huge pages from vm.overcommit_kbytes, so the role does. It does add swap by itself.
+    _linux_overcommit_limit_kb: >-
+      {{ _linux_overcommit_ram_kb | int - _linux_overcommit_hugepages_kb | int
+         - linux_overcommit_reserve_mb | int * 1024 }}
+  block:
+    - name: Read the memory of the host
+      ansible.builtin.slurp:
+        src: /proc/meminfo
+      register: _linux_overcommit_meminfo_file
+
+    - name: Check that the reserve leaves memory to use
+      ansible.builtin.assert:
+        that:
+          - linux_overcommit_reserve_mb | string is match('^[0-9]+$')
+          - linux_overcommit_reserve_mb | int > 0
+          - _linux_overcommit_limit_kb | int > 0
+        fail_msg: >-
+          linux_overcommit_reserve_mb ({{ linux_overcommit_reserve_mb }}) must be a number above 0, and leave memory to
+          use: the host has {{ _linux_overcommit_ram_kb | int // 1024 }} MB of RAM, of which
+          {{ _linux_overcommit_hugepages_kb | int // 1024 }} MB is for huge pages
+        quiet: true
+
+    # Above the limit, every program on the host gets errors right away, also sshd and etcd
+    - name: Check that the limit is above the memory promised now
+      ansible.builtin.assert:
+        that: _linux_overcommit_committed_kb | int < _linux_overcommit_limit_kb | int + _linux_overcommit_swap_kb | int
+        fail_msg: >-
+          The kernel has already promised {{ _linux_overcommit_committed_kb | int // 1024 }} MB (Committed_AS in
+          /proc/meminfo), and the new limit would be
+          {{ (_linux_overcommit_limit_kb | int + _linux_overcommit_swap_kb | int) // 1024 }} MB including swap.
+          Lower linux_overcommit_reserve_mb, or let the programs on this host use less memory.
+        quiet: true
+      when: linux_overcommit_apply | bool
+
+    # EL9 and EL10 have no /etc/sysctl.d by default (packages use /usr/lib/sysctl.d)
+    - name: Create the sysctl folder for the commit limit
+      ansible.builtin.file:
+        path: /etc/sysctl.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # The limit comes first: without it, vm.overcommit_memory=2 limits the memory to 50% of the RAM
+    - name: Set the commit limit at boot
+      ansible.builtin.copy:
+        content: |
+          # Managed by Ansible (pgvillage.linux, linux_overcommit_reserve_mb)
+          vm.overcommit_kbytes = {{ _linux_overcommit_limit_kb }}
+          vm.overcommit_memory = 2
+        dest: /etc/sysctl.d/pgvillage-overcommit.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Read the commit limit set now
+      ansible.builtin.slurp:
+        src: "/proc/sys/vm/{{ item }}"
+      loop:
+        - overcommit_kbytes
+        - overcommit_memory
+      register: _linux_overcommit_now
+      when: linux_overcommit_apply | bool
+
+    - name: Set the commit limit now
+      ansible.builtin.command: "sysctl -w vm.overcommit_kbytes={{ _linux_overcommit_limit_kb }} vm.overcommit_memory=2"
+      changed_when: true
+      when:
+        - linux_overcommit_apply | bool
+        - >-
+          _linux_overcommit_now.results[0].content | b64decode | int != _linux_overcommit_limit_kb | int
+          or _linux_overcommit_now.results[1].content | b64decode | int != 2
+
+- name: Remove the commit limit config
+  ansible.builtin.file:
+    path: /etc/sysctl.d/pgvillage-overcommit.conf
+    state: absent
+  when: not linux_overcommit_enabled | bool

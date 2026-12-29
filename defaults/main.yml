@@ -190,3 +190,12 @@ linux_nr_hugepages: 0
 linux_transparent_hugepages: never
 # Apply the settings to the running kernel right away. Set to false where kernel parameters can't be set (containers).
 linux_hugepages_apply: true
+
+# Limit the memory the kernel promises (vm.overcommit_memory=2, see docs/api.md): when it runs out, an allocation fails
+# instead of the OOM killer killing PostgreSQL. The limit is the RAM minus the huge pages (linux_nr_hugepages) minus
+# linux_overcommit_reserve_mb. It applies to every program on the host, so it is off by default.
+linux_overcommit_enabled: false
+# Memory (MB) kept free for the kernel: page tables, slab, page cache. By default 10% of the RAM, and at least 1 GB.
+linux_overcommit_reserve_mb: "{{ [1024, ansible_facts.memtotal_mb // 10] | max }}"
+# Apply the limit to the running kernel right away. Set to false where kernel parameters can't be set (containers).
+linux_overcommit_apply: true
