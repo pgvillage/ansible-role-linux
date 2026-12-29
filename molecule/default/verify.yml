@@ -125,7 +125,7 @@
         meminfo: "{{ overcommit_files.results[0].content | b64decode }}"
         sysctl_lines: "{{ (overcommit_files.results[1].content | b64decode).splitlines() }}"
         ram_kb: >-
-          {{ meminfo | regex_search('MemTotal:\s+(\d+)', '\\1') | first }}
+          {{ meminfo | regex_search('MemTotal:\s+(\d+)', '\1') | first }}
         hugepage_kb: >-
-          {{ meminfo | regex_search('Hugepagesize:\s+(\d+)', '\\1') | first }}
+          {{ meminfo | regex_search('Hugepagesize:\s+(\d+)', '\1') | first }}
         limit_kb: "{{ ram_kb | int - 16 * hugepage_kb | int - 1024 * 1024 }}"

@@ -7,13 +7,13 @@
   vars:
     _linux_overcommit_meminfo: "{{ _linux_overcommit_meminfo_file.content | b64decode }}"
     _linux_overcommit_ram_kb: >-
-      {{ _linux_overcommit_meminfo | regex_search('MemTotal:\s+(\d+)', '\\1') | first }}
+      {{ _linux_overcommit_meminfo | regex_search('MemTotal:\s+(\d+)', '\1') | first }}
     _linux_overcommit_swap_kb: >-
-      {{ _linux_overcommit_meminfo | regex_search('SwapTotal:\s+(\d+)', '\\1') | first }}
+      {{ _linux_overcommit_meminfo | regex_search('SwapTotal:\s+(\d+)', '\1') | first }}
     _linux_overcommit_committed_kb: >-
-      {{ _linux_overcommit_meminfo | regex_search('Committed_AS:\s+(\d+)', '\\1') | first }}
+      {{ _linux_overcommit_meminfo | regex_search('Committed_AS:\s+(\d+)', '\1') | first }}
     _linux_overcommit_hugepage_kb: >-
-      {{ _linux_overcommit_meminfo | regex_search('Hugepagesize:\s+(\d+)', '\\1') | first }}
+      {{ _linux_overcommit_meminfo | regex_search('Hugepagesize:\s+(\d+)', '\1') | first }}
     _linux_overcommit_hugepages_kb: >-
       {{ (linux_nr_hugepages | int * _linux_overcommit_hugepage_kb | int) if linux_hugepages_enabled | bool else 0 }}
     # The kernel doesn't subtract huge pages from vm.overcommit_kbytes, so the role does. It does add swap by itself.
