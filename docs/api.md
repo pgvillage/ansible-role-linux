@@ -11,6 +11,8 @@ The role:
   (`apt`, `dnf` or `zypper`), including one or more PostgreSQL versions side by side (`linux_pg_versions`)
 - applies OS family specific tasks (if available)
 - installs sysstat
+- optionally reserves huge pages for PostgreSQL shared memory and sets transparent huge pages
+- optionally limits the memory the kernel promises, so PostgreSQL gets an error instead of the OOM killer
 - optionally adds all inventory hosts to `/etc/hosts` (poor man's DNS)
 
 ## Group based variables
@@ -412,6 +414,100 @@ linux_rh_misc_repo:
   sslclientcert: /etc/pki/entitlement/8675925567367701300.pem
   priority: "20"
 ```
+
+### Huge pages
+
+Huge pages (usually 2 MB instead of 4 kB) for PostgreSQL shared memory: fewer page table entries per backend, so
+less kernel memory, which `vm.overcommit_memory=2` doesn't cover. PostgreSQL uses them with `huge_pages = on`
+(the stolon role). The number of pages has to cover the shared memory of all PostgreSQL clusters on the host; it is
+calculated elsewhere (the stolon role), this role applies it.
+
+#### `linux_hugepages_enabled`
+
+- **Type:** boolean
+- **Default:** `false`
+
+When enabled, the role:
+
+- writes `vm.nr_hugepages` to `/etc/sysctl.d/pgvillage-hugepages.conf`, which is applied at boot, when memory isn't
+  fragmented yet;
+- installs and enables `pgvillage-transparent-hugepages.service`, which sets transparent huge pages at boot;
+- with `linux_hugepages_apply`, applies both to the running kernel, and fails when the kernel reserved fewer huge
+  pages than requested (memory is fragmented: reboot, or set `hugepages=` on the kernel command line).
+
+When disabled, the role removes the file and the unit, but leaves the running kernel alone: the huge pages reserved
+now stay until the next reboot. Switch PostgreSQL to `huge_pages = off` (and restart it) before that reboot, or it
+won't start.
+
+#### `linux_nr_hugepages`
+
+- **Type:** integer
+- **Default:** `0`
+
+The number of huge pages of the default size (`Hugepagesize` in `/proc/meminfo`) to reserve. Must be above 0 when
+`linux_hugepages_enabled` is set.
+
+#### `linux_transparent_hugepages`
+
+- **Type:** string (`always`, `madvise` or `never`)
+- **Default:** `never`
+
+Transparent huge pages setting (`enabled` and `defrag`). `never` is recommended for PostgreSQL. Only set when
+`linux_hugepages_enabled` is set.
+
+#### `linux_hugepages_apply`
+
+- **Type:** boolean
+- **Default:** `true`
+
+Apply the huge pages settings to the running kernel right away. Set to `false` where kernel parameters can't be set,
+such as containers (the Molecule tests): the role then only writes the config.
+
+### Commit limit
+
+By default, Linux promises more memory than it has. When the memory runs out, the OOM killer can kill a PostgreSQL
+backend; PostgreSQL then ends all connections and runs crash recovery. With `vm.overcommit_memory=2` the kernel promises
+no more than a limit: an allocation above it fails, and only that query gets an "out of memory" error.
+
+The role calculates the limit and writes it to `/etc/sysctl.d/pgvillage-overcommit.conf`:
+
+```
+vm.overcommit_kbytes = RAM - huge pages (linux_nr_hugepages) - reserve
+```
+
+- **It applies to every program on the host**, also etcd, stolon and monitoring agents. Monitor `Committed_AS` and
+  `CommitLimit` in `/proc/meminfo`.
+- **The kernel adds swap to the limit.** On a host with a lot of swap the limit can be above the RAM; use a larger
+  reserve there.
+- Huge pages that this role doesn't configure aren't subtracted. Add them to the reserve.
+
+#### `linux_overcommit_enabled`
+
+- **Type:** boolean
+- **Default:** `false`
+
+When enabled, the role sets the limit at boot and, with `linux_overcommit_apply`, on the running kernel. It stops without
+changing the limit when the reserve leaves no memory to use, or when the kernel has already promised more than the new
+limit.
+
+When disabled, the role removes the file, but leaves the running kernel alone: the limit stays until the next reboot. To
+remove it right away, run `sysctl -w vm.overcommit_memory=0`.
+
+#### `linux_overcommit_reserve_mb`
+
+- **Type:** integer
+- **Default:** 10% of the RAM, and at least `1024`
+
+Memory (MB) kept free for the kernel: page tables, slab and page cache. Too small brings the OOM killer back; too large
+gives programs errors while there is still free memory.
+
+#### `linux_overcommit_apply`
+
+- **Type:** boolean
+- **Default:** `true`
+
+Apply the limit to the running kernel right away. Set to `false` where kernel parameters can't be set, such as containers
+(the Molecule tests): the role then only writes the config.
 
 ### Name resolution
 

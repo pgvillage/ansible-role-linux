@@ -189,3 +189,23 @@ linux_rh_misc_repo: {}
 # for all hosts in the inventory, except the hosts in the `localhosts` group.
 # Note that the task is delegated to localhost, so the entries are added to /etc/hosts on the Ansible controller.
 linux_poor_mans_dns: false
+
+# Huge pages for PostgreSQL shared memory (see docs/api.md). When enabled, linux_nr_hugepages pages of the default
+# huge page size (usually 2 MB) are reserved at boot, and transparent huge pages are set to linux_transparent_hugepages.
+# The number of pages is calculated elsewhere (the stolon role, for all clusters on the host); this role applies it.
+# Switching it off removes the config, but leaves the pages reserved now until the next reboot.
+linux_hugepages_enabled: false
+linux_nr_hugepages: 0
+# Transparent huge pages: always, madvise or never (recommended for PostgreSQL)
+linux_transparent_hugepages: never
+# Apply the settings to the running kernel right away. Set to false where kernel parameters can't be set (containers).
+linux_hugepages_apply: true
+
+# Limit the memory the kernel promises (vm.overcommit_memory=2, see docs/api.md): when it runs out, an allocation fails
+# instead of the OOM killer killing PostgreSQL. The limit is the RAM minus the huge pages (linux_nr_hugepages) minus
+# linux_overcommit_reserve_mb. It applies to every program on the host, so it is off by default.
+linux_overcommit_enabled: false
+# Memory (MB) kept free for the kernel: page tables, slab, page cache. By default 10% of the RAM, and at least 1 GB.
+linux_overcommit_reserve_mb: "{{ [1024, ansible_facts.memtotal_mb // 10] | max }}"
+# Apply the limit to the running kernel right away. Set to false where kernel parameters can't be set (containers).
+linux_overcommit_apply: true

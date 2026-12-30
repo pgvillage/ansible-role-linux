@@ -1,0 +1,12 @@
+---
+# Runs only the overcommit tasks of the role on this machine; see run.sh
+- name: Commit limit on a real kernel
+  hosts: localhost
+  connection: local
+  gather_facts: true # the default of linux_overcommit_reserve_mb needs the size of the RAM
+  become: true
+  tasks:
+    - name: Run the overcommit tasks of the role
+      ansible.builtin.include_role:
+        name: pgvillage.linux
+        tasks_from: overcommit.yml

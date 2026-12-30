@@ -88,3 +88,44 @@
         cmd: "! pgrep -x postgres && test -z \"$(ls -A /etc/postgresql 2>/dev/null)\""
       changed_when: false
       when: ansible_facts.pkg_mgr == 'apt'
+
+    - name: Read the huge pages sysctl file
+      ansible.builtin.slurp:
+        src: /etc/sysctl.d/pgvillage-hugepages.conf
+      register: hugepages_sysctl
+
+    - name: Check that the sysctl file reserves the huge pages
+      ansible.builtin.assert:
+        that: "'vm.nr_hugepages = 16' in (hugepages_sysctl.content | b64decode)"
+        fail_msg: "vm.nr_hugepages = 16 not found in /etc/sysctl.d/pgvillage-hugepages.conf"
+
+    - name: Check that the transparent huge pages unit is enabled
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['pgvillage-transparent-hugepages.service'] is defined
+          - ansible_facts.services['pgvillage-transparent-hugepages.service'].status == 'enabled'
+        fail_msg: "pgvillage-transparent-hugepages.service is not installed or not enabled"
+
+    - name: Read the memory of the host and the overcommit sysctl file
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /proc/meminfo
+        - /etc/sysctl.d/pgvillage-overcommit.conf
+      register: overcommit_files
+
+    # RAM minus the huge pages minus the reserve; the kernel adds swap by itself
+    - name: Check that the sysctl file sets the calculated commit limit
+      ansible.builtin.assert:
+        that:
+          - "'vm.overcommit_memory = 2' in sysctl_lines"
+          - "('vm.overcommit_kbytes = ' ~ limit_kb) in sysctl_lines"
+        fail_msg: "Expected vm.overcommit_memory = 2 and vm.overcommit_kbytes = {{ limit_kb }}, got {{ sysctl_lines }}"
+      vars:
+        meminfo: "{{ overcommit_files.results[0].content | b64decode }}"
+        sysctl_lines: "{{ (overcommit_files.results[1].content | b64decode).splitlines() }}"
+        ram_kb: >-
+          {{ meminfo | regex_search('MemTotal:\s+(\d+)', '\1') | first }}
+        hugepage_kb: >-
+          {{ meminfo | regex_search('Hugepagesize:\s+(\d+)', '\1') | first }}
+        limit_kb: "{{ ram_kb | int - 16 * hugepage_kb | int - 1024 * 1024 }}"

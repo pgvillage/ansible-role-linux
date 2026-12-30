@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+# Sets transparent huge pages at boot (linux_transparent_hugepages), before PostgreSQL starts
+[Unit]
+Description=Set transparent huge pages to {{ linux_transparent_hugepages }} (PgVillage)
+DefaultDependencies=no
+After=sysinit.target local-fs.target
+Before=basic.target
+ConditionPathExists=/sys/kernel/mm/transparent_hugepage/enabled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo {{ linux_transparent_hugepages }} > /sys/kernel/mm/transparent_hugepage/enabled'
+ExecStart=/bin/sh -c 'echo {{ linux_transparent_hugepages }} > /sys/kernel/mm/transparent_hugepage/defrag'
+
+[Install]
+WantedBy=basic.target

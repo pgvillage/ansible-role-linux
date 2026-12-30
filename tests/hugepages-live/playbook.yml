@@ -1,0 +1,12 @@
+---
+# Runs only the huge pages tasks of the role on this machine; see run.sh
+- name: Huge pages on a real kernel
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run the huge pages tasks of the role
+      ansible.builtin.include_role:
+        name: pgvillage.linux
+        tasks_from: hugepages.yml
