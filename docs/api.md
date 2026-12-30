@@ -192,14 +192,39 @@ State of the packages to install. When set to `latest`, all packages on the syst
 #### `linux_packages`
 
 - **Type:** dict of lists (keyed by inventory group)
-- **Default:** `_linux_packages.default` with `_linux_packages[ansible_facts.pkg_mgr]` and the PostgreSQL packages
-  from `_linux_pg_packages` appended
+- **Default:** `_linux_packages.default` with `_linux_packages[ansible_facts.pkg_mgr]`, the PostgreSQL packages
+  from `_linux_pg_packages` and `linux_extra_packages` appended
 
 Packages to install, per inventory group.
 By default it is built from `_linux_packages` and `_linux_pg_packages` in [vars/main.yml](../vars/main.yml): the
 `default` set of `_linux_packages`, with the set for the package manager of the host
 (`apt`, `dnf` or `zypper`) appended per group, plus the PostgreSQL packages (`_linux_pg_packages`) for every version
-in `linux_pg_versions` appended to the `hacluster` group.
+in `linux_pg_versions` appended to the `hacluster` group, plus `linux_extra_packages`.
+
+Setting `linux_packages` in the inventory replaces all of this (Ansible does not merge variables). To add packages
+to the defaults, set `linux_extra_packages` instead.
+
+#### `linux_extra_packages`
+
+- **Type:** dict of lists (keyed by inventory group)
+- **Default:** `{}`
+
+Extra packages to install, per inventory group, appended to `linux_packages`, for example PostgreSQL extensions.
+Package names are rendered with the [`pg_versioned`](#version-specific-variables) filter: `{version}` and `{short}`
+are replaced for every version in `linux_pg_versions`, so an extension is installed for all versions side by side
+(as `pg_upgrade` needs during a major upgrade). Names without placeholders are installed once.
+
+Example, PostGIS on dnf and zypper (PGDG) hosts, with `linux_pg_versions: ["17", "18"]`:
+
+```yaml
+linux_extra_packages:
+  hacluster:
+    - "postgis37_{short}"
+```
+
+Installs `postgis37_17` and `postgis37_18` on hosts in the `hacluster` group. Package names differ per package
+manager (on apt hosts e.g. `postgresql-{version}-postgis-3`); check them with `zypper search`, `dnf search` or
+`apt-cache search`.
 
 #### `_linux_packages` (internal)
 
@@ -207,7 +232,7 @@ in `linux_pg_versions` appended to the `hacluster` group.
 
 Package lists per package manager and per inventory group, used to derive `linux_packages`.
 Defined in [vars/main.yml](../vars/main.yml). As a role variable it takes precedence over the inventory, so it can't be
-overridden there: set `linux_packages` instead.
+overridden there: set `linux_extra_packages` or `linux_packages` instead.
 
 | Package manager | Group        | Packages |
 |-----------------|--------------|----------|
@@ -231,7 +256,7 @@ PostgreSQL packages per package manager, added to the `hacluster` group of `linu
 in `linux_pg_versions`. Package managers without an entry use the `default` list.
 `{version}` is replaced by the version (e.g. `9.6`) and `{short}` by the version without dots (e.g. `96`).
 Defined in [vars/main.yml](../vars/main.yml). As a role variable it takes precedence over the inventory, so it can't be
-overridden there: set `linux_packages` instead.
+overridden there: set `linux_extra_packages` or `linux_packages` instead.
 
 | Package manager | Packages |
 |-----------------|----------|

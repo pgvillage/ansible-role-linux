@@ -101,7 +101,8 @@ _linux_module_options:
 # Internal: PostgreSQL packages per package manager (falls back to `default`), added to the hacluster group
 # once for every version in linux_pg_versions.
 # '{version}' is replaced by the version (e.g. 9.6) and '{short}' by the version without dots (e.g. 96)
-# Used to derive linux_packages. Role variable, so an inventory can't override it: set linux_packages instead.
+# Used to derive linux_packages. Role variable, so an inventory can't override it: set linux_extra_packages or
+# linux_packages instead.
 _linux_pg_packages:
   default:
     - "postgresql{short}"
@@ -113,7 +114,8 @@ _linux_pg_packages:
     - "postgresql-{version}"
 
 # Internal: package lists per package manager (default, apt, dnf, zypper) and per inventory group.
-# Used to derive linux_packages. Role variable, so an inventory can't override it: set linux_packages instead.
+# Used to derive linux_packages. Role variable, so an inventory can't override it: set linux_extra_packages or
+# linux_packages instead.
 _linux_packages:
   default:
     hacluster:

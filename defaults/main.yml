@@ -84,10 +84,19 @@ linux_package_state: present
 # upgrading), and skips that when they are younger than this. 0 refreshes them on every run.
 linux_apt_cache_valid_time: 600
 
+# Extra packages to install, per inventory group, appended to linux_packages (e.g. PostgreSQL extensions).
+# '{version}' and '{short}' are rendered for every version in linux_pg_versions (see the pg_versioned filter), so
+# an extension is installed for all PostgreSQL versions during a major upgrade. Example:
+#   linux_extra_packages:
+#     hacluster:
+#       - "postgis37_{short}"
+linux_extra_packages: {}
+
 # Packages to install, per inventory group.
 # Built from _linux_packages and _linux_pg_packages in vars/main.yml: the `default` set of _linux_packages, with
 # the set for the package manager of the host (apt, dnf or zypper) appended per group, plus the PostgreSQL packages
-# (_linux_pg_packages) for every version in linux_pg_versions appended to the hacluster group.
+# (_linux_pg_packages) for every version in linux_pg_versions appended to the hacluster group, plus
+# linux_extra_packages. Overriding this variable replaces all of that; to add packages, set linux_extra_packages.
 linux_packages: >-
   {{
     _linux_packages.default
@@ -97,6 +106,7 @@ linux_packages: >-
                       | default(_linux_pg_packages.default)
                       | pg_versioned(linux_pg_versions)},
         recursive=True, list_merge='append')
+    | combine([linux_extra_packages] | pg_versioned(linux_pg_versions), recursive=True, list_merge='append')
   }}
 
 # Release channel of the PgVillage repositories (repo.pgvillage.org) for all package managers:
