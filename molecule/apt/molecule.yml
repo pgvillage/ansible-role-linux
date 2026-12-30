@@ -17,6 +17,7 @@ platforms:
       - hacluster
       - backup
       - router
+      - pgadmin
 provisioner:
   name: ansible
   inventory:

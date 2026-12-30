@@ -129,32 +129,39 @@ linux_dnf_crb_repo: >-
 # in _linux_module_options in vars/main.yml. Items with other keys make the role fail.
 # For apt only the `repo` field is used (prefixed with `deb `) by ansible.builtin.apt_repository.
 # The version specific PGDG repositories from _linux_pg_repos are appended for every version in linux_pg_versions.
+# Hosts in the pgadmin group also get the pgAdmin repository from _linux_pgadmin_repos (x86_64 only: upstream has no
+# packages for other architectures).
 linux_public_repos: >-
   {{
     _linux_public_repos[ansible_facts.pkg_mgr]
     + (_linux_pg_repos[ansible_facts.pkg_mgr] | default([]) | pg_versioned(linux_pg_versions))
+    + (_linux_pgadmin_repos[ansible_facts.pkg_mgr] | default([])
+       if 'pgadmin' in group_names and ansible_facts.architecture == 'x86_64' else [])
   }}
 
 # Disable GPG signature checking when installing packages (dnf and zypper only).
 linux_disable_gpg_check: "false"
 
 # GPG keys per package manager:
-# - dnf: PGDG keys per architecture (as reported by ansible_facts.architecture) and the EPEL key,
-#   referenced by the dnf repositories in _linux_public_repos (vars/main.yml)
+# - dnf: PGDG keys per architecture (as reported by ansible_facts.architecture), the EPEL key and the pgAdmin key,
+#   referenced by the dnf repositories in vars/main.yml
 # - zypper: PGDG keys per SLES version, referenced by linux_zypper_gpg_keys
 # - apt: all keys are downloaded to /etc/apt/keyrings/<key>.asc and referenced with signed-by in the apt repositories
+#   (the pgadmin key only on hosts in the pgadmin group)
 linux_gpg_keys:
   dnf:
     x86_64: https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-RHEL
     aarch64: https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-AARCH64-RHEL
     # aarch64: "https://download.postgresql.org/pub/repos/yum/keys/RPM-GPG-KEY-PGDG-AARCH64-RHEL$releasever"
     epel: "https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts.distribution_major_version }}"
+    pgadmin: https://www.pgadmin.org/static/packages_pgadmin_org.pub
   zypper:
     sles15: https://download.postgresql.org/pub/repos/zypp/keys/PGDG-RPM-GPG-KEY-SLES15
     sles16: https://download.postgresql.org/pub/repos/zypp/keys/PGDG-RPM-GPG-KEY-SLES16
   apt:
     postgresql: https://www.postgresql.org/media/keys/ACCC4CF8.asc
     pgvillage: https://repo.pgvillage.org/apt/pgvillage.asc
+    pgadmin: https://www.pgadmin.org/static/packages_pgadmin_org.pub
 
 # List of GPG keys (urls or paths) to import into the rpm keyring on zypper based systems.
 linux_zypper_gpg_keys:
