@@ -177,6 +177,27 @@ _linux_pg_repos:
       enabled: true
       priority: 20
 
+# Internal: pgAdmin repository per package manager, added on x86_64 hosts in the pgadmin group (for the pgadmin role).
+# zypper has no entry, because the pgadmin role installs pgAdmin with pip on openSUSE.
+# Role variable, so an inventory can't override it: set linux_public_repos instead.
+_linux_pgadmin_repos:
+  dnf:
+    - name: "pgadmin4"
+      description: "pgAdmin 4 for RHEL / Rocky $releasever - $basearch"
+      baseurl: "https://ftp.postgresql.org/pub/pgadmin/pgadmin4/yum/redhat/rhel-$releasever-$basearch"
+      enabled: true
+      gpgcheck: true
+      gpgkey: "{{ linux_gpg_keys.dnf.pgadmin }}"
+      file: "pgadmin4"
+  apt:
+    - name: "pgadmin4"
+      description: "pgAdmin 4 for Ubuntu {{ ansible_facts.distribution_version }}"
+      repo: >-
+        [signed-by=/etc/apt/keyrings/pgadmin.asc arch={{ linux_architecture }}]
+        https://ftp.postgresql.org/pub/pgadmin/pgadmin4/apt/{{ ansible_facts.distribution_release }}
+        pgadmin4
+        main
+
 # Internal: repository definitions per package manager (dnf, zypper, apt): the PgVillage repository and the
 # version independent PostgreSQL PGDG repositories (plus EPEL for dnf). Role variable, so an inventory can't
 # override it: set linux_public_repos instead.

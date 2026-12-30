@@ -56,11 +56,11 @@
       register: repolist
       changed_when: false
 
-    - name: Check that the PgVillage and PGDG repositories are enabled
+    - name: Check that the PgVillage, PGDG and (pgadmin group) pgAdmin repositories are enabled
       ansible.builtin.assert:
         that: item in repolist.stdout
         fail_msg: "Repository {{ item }} is not enabled"
-      loop: "{{ repo_check[ansible_facts.pkg_mgr].expect }}"
+      loop: "{{ repo_check[ansible_facts.pkg_mgr].expect + (['pgadmin4'] if 'pgadmin' in group_names else []) }}"
 
     - name: Read the service states
       ansible.builtin.service_facts:

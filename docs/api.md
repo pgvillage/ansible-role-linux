@@ -286,7 +286,8 @@ as `perl(IPC::Run)` for `postgresql<version>-devel`. Set to an empty string to l
 
 - **Type:** list of dicts
 - **Default:** `_linux_public_repos[ansible_facts.pkg_mgr]` plus `_linux_pg_repos[ansible_facts.pkg_mgr]` for every
-  version in `linux_pg_versions`
+  version in `linux_pg_versions`, plus `_linux_pgadmin_repos[ansible_facts.pkg_mgr]` on x86_64 hosts in the `pgadmin`
+  group
 
 Package repositories to configure. By default built from `_linux_public_repos` and `_linux_pg_repos` in
 [vars/main.yml](../vars/main.yml): the repositories of `_linux_public_repos` for the package manager of the host.
@@ -332,6 +333,22 @@ overridden there: set `linux_public_repos` instead.
 
 apt has no entry, because apt.postgresql.org serves all versions from one repository.
 
+#### `_linux_pgadmin_repos` (internal)
+
+- **Type:** dict (package manager → list of repository definitions)
+
+The upstream pgAdmin repository, which the pgadmin role installs `pgadmin4-web` from. Added to `linux_public_repos` on
+x86_64 hosts in the `pgadmin` group only: upstream has no packages for other architectures.
+Defined in [vars/main.yml](../vars/main.yml). As a role variable it takes precedence over the inventory, so it can't be
+overridden there: set `linux_public_repos` instead.
+
+| Package manager | Repositories |
+|-----------------|--------------|
+| `dnf`           | `pgadmin4` |
+| `apt`           | `pgadmin4` |
+
+zypper has no entry, because the pgadmin role installs pgAdmin with pip on openSUSE.
+
 #### `linux_architecture`
 
 - **Type:** string
@@ -354,10 +371,10 @@ Disable GPG signature checking when installing packages (dnf and zypper only).
 GPG keys per package manager:
 
 - `dnf`: PGDG keys per architecture (`x86_64`, `aarch64`, as reported by `ansible_facts.architecture`) and the
-  `epel` key, referenced by the dnf repositories in `_linux_public_repos`
+  `epel` and `pgadmin` keys, referenced by the dnf repositories in [vars/main.yml](../vars/main.yml)
 - `zypper`: PGDG keys per SLES version (`sles15`, `sles16`), referenced by `linux_zypper_gpg_keys`
-- `apt`: all keys (`postgresql`, `pgvillage`) are downloaded to `/etc/apt/keyrings/<key>.asc` and referenced with
-  `signed-by` in the apt repositories
+- `apt`: all keys (`postgresql`, `pgvillage`, `pgadmin`) are downloaded to `/etc/apt/keyrings/<key>.asc` and referenced
+  with `signed-by` in the apt repositories. The `pgadmin` key is only downloaded on hosts in the `pgadmin` group.
 
 #### `linux_zypper_gpg_keys`
 

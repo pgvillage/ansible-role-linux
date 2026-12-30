@@ -27,6 +27,7 @@ platforms:
       - hacluster
       - backup
       - router
+      - pgadmin
   - name: linux-el10
     image: docker.io/geerlingguy/docker-rockylinux10-ansible:latest
     pre_build_image: true
@@ -36,6 +37,7 @@ platforms:
       - hacluster
       - backup
       - router
+      - pgadmin
 provisioner:
   name: ansible
   inventory:

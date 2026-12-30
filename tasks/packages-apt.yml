@@ -55,6 +55,7 @@
     dest: "/etc/apt/keyrings/{{ item.key }}.asc"
     mode: '0644'
   loop: "{{ linux_gpg_keys.apt | dict2items }}"
+  when: item.key != 'pgadmin' or 'pgadmin' in group_names
   register: linux_gpg_key_download
   until: linux_gpg_key_download is succeeded
   retries: 5
